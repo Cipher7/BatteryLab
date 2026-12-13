@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+  <iq:application id="8c8dbfc13d99471994db7d913d2e021e" type="widget" name="@Strings.AppName" entry="BatteryLabApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.2.0">
+    <iq:products><iq:product id="instinct2"/></iq:products>
+    <iq:permissions><iq:uses-permission id="Background"/></iq:permissions>
+    <iq:languages><iq:language>eng</iq:language></iq:languages>
+  </iq:application>
+</iq:manifest>

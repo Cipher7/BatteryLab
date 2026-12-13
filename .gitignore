@@ -1,0 +1,51 @@
+# Private agent instructions
+AGENTS.md
+AGENTS.override.md
+.private/
+.codex/
+.agent/
+HANDOFF.md
+PLANS.md
+
+# Credentials and signing keys
+.env
+.env.*
+*.pem
+*.key
+*.der
+*.p12
+*.pfx
+*.keystore
+developer_key
+secrets/
+credentials/
+
+# Local configuration
+*.local
+*.local.*
+.vscode/
+.idea/
+
+# Build artifacts
+bin/
+build/
+dist/
+out/
+*.prg
+*.iq
+
+# Private diagnostics
+diagnostics/
+CIQ_LOG.[Yy][Mm][Ll]
+CIQ_LOG.[Yy][Aa][Mm][Ll]
+CIQ_LOG.[Tt][Xx][Tt]
+CIQ_LOG.[Bb][Aa][Kk]
+*.log
+*.fit
+*.gpx
+*.tcx
+*.csv
+
+# OS-generated files
+.DS_Store
+Thumbs.db

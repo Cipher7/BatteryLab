@@ -1,0 +1,23 @@
+# Instinct 2 interface
+
+BatteryLab is a monochrome widget for the 176 × 176 semi-octagonal Instinct 2 display. The upper-right 62 × 62 subwindow shows one compact value. A shared layout helper measures native text widths and line heights, then fits text into conservative horizontal bands that account for the circle and angled lower edge. The glance uses its separate 164 × 62 content area.
+
+The widget preview displays Overview. ENTER opens the interactive pages; where the system delivers UP/DOWN on the preview, those buttons open directly on History or Forecast. Within the interactive pages, UP and DOWN cycle through Overview, History, Drain, and Forecast. ENTER opens the current page's detail. On History detail, UP and DOWN move the observation cursor and ENTER cycles 24 hours, 3 days, 7 days, and 15 days. BACK returns. MENU opens on-watch settings through the widget's system menu; LIGHT remains a system key.
+
+Overview selects exactly one layout. Learning shows a clear state and labeled Garmin runtime fallback when available. Normal shows personalized remaining runtime, daily drain and observed time since charge. Charging shows external-power status and observed session gain/duration when known. There is no duplicate battery bar or mixed-state bottom row. History plots only stored observations with column extrema and blank gaps; activity ticks mark completion callbacks, not verified workout intervals. Drain shows observed valid 24-hour change and six four-hour rate bins; day/night and activity context remain in detail. Forecast shows an empirical runtime range or single estimate, target ETA and a distinctly labeled Garmin estimate. Additional projections remain in detail. Missing estimates are explained or omitted.
+
+MENU settings cover the 20-minute and 60-minute sampling modes, a confirmed two-hour 5-minute diagnostic mode, activity markers, recharge reset gain, charge target, local night hours, confirmed history reset, and About. UP/DOWN changes a selected value immediately; ENTER returns to the settings list. The Instinct 2 profile has no night-mode capability, so no theme toggle is offered. A confirmed reset is queued for the next background sample; the UI shows its pending state. Reset is the only settings action that deletes observations.
+
+The glance uses two measured rows: title and battery level, then a larger state-specific value with a short attribution or companion value. It reads live battery level and a small revision-checked summary cache. If the cache is absent or stale, it labels Garmin's native estimate where available. Charging has its own display. It never scans raw history. There is no sparkline in the restricted glance because legibility and memory headroom take priority.
+
+The completion callback exposes sport and subsport identifiers without verified duration or GPS state. The activity detail therefore displays only the callback time and a nearby sample bracket when available. Exact activity loss, exclusive activity share, and a no-workout forecast remain unavailable.
+
+Phase 9 refits History when actual readings occupy less than half the selected window. The fitted badge depicts the observed span, while GPS in inspection continues to cycle the requested maximum. The chart preserves extrema, accessible representative readings, gaps and charging ticks. The signed Net footer is last observed level minus first observed level. It includes recharge gains and is distinct from valid covered drain.
+
+Forecast uses a Low badge for provisional/limited evidence, abbreviated complete labels, separate Garmin and target rows, and rounded estimates. Charge detail shows a calendar date and the configured threshold. Overview may direct the user to Forecast when a recent personalized summary has not been computed. Drain states report observed coverage and Insight removes repeated page headings.
+
+
+## Coverage and layout
+Phase 10 fits the plot to a safe region beginning at y77. The axes, plotted samples and cursor use the same vertical transform. A fitted badge may round to the nearest hour, while graph endpoints retain the observation times. Short valid transitions can connect. Unsupported or charging-adjacent transitions break the line, and ticks identify observed external power.
+
+Overview uses larger numeric glyphs with a measured fallback and a centered inline daily rate. Charge age is in Data when known. Drain shows the valid duration and labels eligible partial loss. Day/Night uses hourly values with all rows below the circle. Insight shows Learning until there is enough comparison evidence to report No anomaly. Menu → Data reads saved sample status directly from metadata.
