@@ -20,7 +20,6 @@ module AnalyticsEngine {
     var pendingNative = null;
     var pendingTarget = 20;
     var memoryLimited = false;
-    var revisionChanged = false;
     function cancel() {
         pending=null; pendingData=null; pendingToken=null;
     }
@@ -31,9 +30,10 @@ module AnalyticsEngine {
     function load(m) {
         // A draw slice carries one stable snapshot. A key action refreshes
         // metadata and a changed revision cancels stale work.
-        if (pending!=null && pendingDatasetRev!=m["rev"]) { cancel(); }
+        if (pending!=null && m!=null && pendingDatasetRev!=m["rev"]) { cancel(); }
         if (pending==null) {
-            memoryLimited=false; revisionChanged=false;
+            memoryLimited=false;
+            if (m==null) { return null; }
             var now=Time.now().value();
             var stats=System.getSystemStats();
             if (stats==null || stats.battery==null || stats.battery<0 || stats.battery>100 ||
@@ -52,7 +52,7 @@ module AnalyticsEngine {
             if (m["cycle"] instanceof Number && m["cycle"]>start && m["cycle"]<=now) { start=m["cycle"]; }
             var event=cfg["activity"] ? ActivityAnalyzer.latest(now) : null;
             pending=new AnalyticsAccumulator(now,start,cfg,event);
-            if (AnalyticsEngine has :readCheckpoint) { pending.checkpoint=readCheckpoint(m["cycle"],now,start); }
+            if (AnalyticsEngine has :setTestCheckpoint) { setTestCheckpoint(m["cycle"],now,start); }
             pendingDay=(start/86400).toNumber();
             pendingRecord=0;
             pendingLastDay=(now/86400).toNumber();
@@ -86,10 +86,10 @@ module AnalyticsEngine {
         // before publishing a personalized estimate or caching graph-derived metrics.
         var latest=HistoryStore.quickMetadata();
         if (!SummaryStore.token(latest,Config.read()["rev"]).equals(token)) {
-            cancel(); revisionChanged=true; return null;
+            cancel(); return null;
         }
-        model["dataAt"]=m["last"];
-        model["stale"]=now-m["last"]>7200 || m["last"]>now+300;
+        model["dataAt"]=latest["last"];
+        model["stale"]=now-latest["last"]>7200 || latest["last"]>now+300;
         var live=System.getSystemStats();
         model["connected"]=live.charging==true;
         if (model["stale"] || model["connected"]) {
@@ -103,7 +103,7 @@ module AnalyticsEngine {
             model["insight"] = null;
         }
         if (AnalyticsEngine has :saveCheckpoint) {
-            if (!model["stale"] && !model["connected"]) { saveCheckpoint(acc,m,model["dailyDrain"]); }
+            if (!model["stale"] && !model["connected"]) { saveCheckpoint(acc,latest,model["dailyDrain"]); }
         }
         acc=null;
         SummaryStore.writeModel(token,now,model);
@@ -135,8 +135,8 @@ module AnalyticsEngine {
             older!=null && older>0.02 ? older : yesterday;
         var change=0;
         if (shortRate!=null && baseline!=null && baseline>0.02) {
-            var b4=acc.bins[4].rate(0.65,0.15);
-            var b5=acc.bins[5].rate(0.65,0.15);
+            var b4=acc.binRate(4,0.65,0.15);
+            var b5=acc.binRate(5,0.65,0.15);
             if (b4!=null && b5!=null) {
                 if (b4>1.45*baseline && b5>1.45*baseline) { change=1; }
                 if (b4<0.70*baseline && b5<0.70*baseline) { change=-1; }
@@ -191,9 +191,8 @@ module AnalyticsEngine {
             acceleration = 100.0*(r24-rPrevious)/rPrevious;
         }
         var bins = [];
-        for (var j = 0; j < acc.bins.size(); j += 1) {
-            var b = acc.bins[j];
-            var br = b.rate(0.5,0.2);
+        for (var j=0;j<6;j+=1) {
+            var br=acc.binRate(j,0.5,0.2);
             // The view and cache need only the six rates; avoid six dictionaries.
             bins.add(br == null ? null : br*24.0);
         }
@@ -209,19 +208,11 @@ module AnalyticsEngine {
             "dayRate"=>secondaryRate(acc.recent.seconds-acc.nighttime.seconds,acc.recent.net-acc.nighttime.net),"nightRate"=>nr,
             "nightChange"=>nc,"nativeEtaDays"=>nativeEta,"lastActivity"=>acc.activity};
         if (AnalyticsEngine has :addTestMetrics) {
-            addTestMetrics(model,acc,battery,rate,variation,dailyRates.size());
+            addTestMetrics(model,acc,battery,rate,variation,dailyRates.size(),rPrevious);
         }
         RuntimePredictor.apply(model,acc.now,battery,target,estimate,
             confidence.equals("Good") ? variation : null);
         model["insight"]=InsightEngine.choose(model,acc.now,nr,np);
-        if (AnalyticsEngine has :addTestMetrics) {
-            model["recentCoverage"]=acc.recent.coverage();
-            model["charging24"]=acc.charging24;
-            model["observed24"]=acc.observed24;
-            model["span24"]=acc.firstSample!=null && acc.highWater>acc.recent.from ?
-                acc.highWater-(acc.firstSample>acc.recent.from ? acc.firstSample : acc.recent.from) : 0;
-            model["ratePrevious24"]=rPrevious;
-        }
         return model;
     }
     function band(window,inner,span,minSeconds) {
@@ -265,7 +256,9 @@ module AnalyticsEngine {
             issue ? rate : 0.0,count,mae,bias,scoredAt]);
     }
     (:testSupport)
-    function addTestMetrics(model,acc,battery,rate,variation,days) {
+    function setTestCheckpoint(cycle,now,start) { pending.setCheckpoint(readCheckpoint(cycle,now,start)); }
+    (:testSupport)
+    function addTestMetrics(model,acc,battery,rate,variation,days,rPrevious) {
         model["now"]=acc.now; model["battery"]=battery; model["unit"]="percentage-points/hour";
         model["rate"]=rate; model["rate3d"]=acc.three.rate(0.4,1.0); model["rateRetained"]=acc.retained.rate(0.35,0.5);
         model["retainedNet"]=acc.retained.net; model["retainedCoverage"]=acc.retained.coverage();
@@ -274,6 +267,12 @@ module AnalyticsEngine {
         model["sampleCount"]=acc.sampleCount; model["rejectedIntervals"]=acc.rejectedCount;
         model["firstValid"]=acc.firstValid; model["lastValid"]=acc.lastValid;
         model["activityStatus"]="completion-marker-only";
+        model["recentCoverage"]=acc.recent.coverage();
+        model["charging24"]=acc.charging24;
+        model["observed24"]=acc.observed24;
+        model["span24"]=acc.firstSample!=null && acc.highWater>acc.recent.from ?
+            acc.highWater-(acc.firstSample>acc.recent.from ? acc.firstSample : acc.recent.from) : 0;
+        model["ratePrevious24"]=rPrevious;
     }
 
 }

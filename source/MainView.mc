@@ -22,9 +22,8 @@ class MainView extends WatchUi.View {
             graph.step();
             if (!graph.done) { schedule(); return; }
         } else if (AnalyticsEngine.isPending()) {
-            model=AnalyticsEngine.load(meta);
+            model=AnalyticsEngine.load(null);
             if (AnalyticsEngine.isPending()) { schedule(); return; }
-            if (AnalyticsEngine.revisionChanged) { meta=null; }
             if (AnalyticsEngine.memoryLimited) { retryAllowed=false; }
         }
         WatchUi.requestUpdate();
@@ -47,16 +46,17 @@ class MainView extends WatchUi.View {
             AnalyticsEngine.release(); graph=null; model=null;
             drawSettings(dc); return;
         }
-        if (meta==null && Storage.getValue("reset1") != null) {
+        if (meta==null && graph==null && model==null && !AnalyticsEngine.isPending() &&
+            Storage.getValue("reset1") != null) {
             UiKit.header(dc,"BATTERY",batteryText());
             UiKit.info(dc,"RESET REQUESTED","PENDING","Next sample");
             return;
         }
-        // The first frame needs only metadata and a compact summary.
-        if (meta==null) { meta=HistoryStore.quickMetadata(); }
         if (screen.equals("main") && pageIndex==0) {
             AnalyticsEngine.release(); graph=null;
+            meta=HistoryStore.quickMetadata();
             model=lightModel(); overview(dc);
+            model=null; meta=null;
             return;
         }
         if (screen.equals("main") && pageIndex==1 || screen.equals("inspect")) {
@@ -67,7 +67,9 @@ class MainView extends WatchUi.View {
             return;
         }
         graph=null;
-        if (retryAllowed) { model=AnalyticsEngine.load(meta); }
+        if (retryAllowed && model==null && !AnalyticsEngine.isPending()) {
+            model=AnalyticsEngine.load(HistoryStore.quickMetadata());
+        }
         if (AnalyticsEngine.memoryLimited) { retryAllowed=false; }
         if (model==null) {
             UiKit.header(dc,currentName(),batteryText());
@@ -114,10 +116,9 @@ class MainView extends WatchUi.View {
         return s==null || s.battery==null ? "" : s.battery.format("%.0f")+"%";
     }
     function overview(dc) {
-        UiKit.header(dc,"BATTERY",batteryText());
+        UiKit.headerAt(dc,"BATTERY",UiKit.value(model["battery"],"%.0f","%"),19);
         var state=overviewState();
         if (state.equals("charging")) { chargingOverview(dc); }
-        else if (state.equals("learning")) { learningOverview(dc); }
         else { normalOverview(dc); }
     }
     function overviewState() {
@@ -138,23 +139,69 @@ class MainView extends WatchUi.View {
         }
     }
     function normalOverview(dc) {
-        UiKit.runtime(dc,UiKit.estimate(model["etaDays"],model["confidence"]));
-        UiKit.line(dc,118,"Provisional".equals(model["confidence"]) ? "Provisional" : "Remaining",UiKit.LABEL);
-        UiKit.line(dc,142,UiKit.value(model["dailyDrain"],"%.1f","%/day"),UiKit.LABEL);
+        var eta=model["etaDays"];
+        var nativeEta=model["nativeEtaDays"];
+        if (eta!=null) {
+            overviewSource(dc,"Provisional".equals(model["confidence"]) ? "Provisional" : "Remaining");
+            UiKit.line(dc,66,UiKit.estimate(eta,model["confidence"]),UiKit.HERO);
+            var drain=model["dailyDrain"];
+            if (!UiKit.metricRow(dc,97,"Drain",UiKit.value(drain,"%.1f","%/day"))) {
+                UiKit.metricRow(dc,97,"Drain",UiKit.value(drain,"%.1f","%/d"));
+            }
+        } else {
+            var status=model["needsForecast"] ? "See Forecast" : "Learning";
+            if (nativeEta!=null) {
+                overviewSource(dc,"Garmin");
+                UiKit.line(dc,66,UiKit.garminDays(nativeEta),UiKit.HERO);
+                UiKit.line(dc,97,status,UiKit.VALUE);
+            } else {
+                UiKit.line(dc,66,status,UiKit.HERO);
+            }
+        }
+        var plugged="N/A";
+        var today="N/A";
+        var now=model["now"];
+        var pluggedAge=null;
+        if (meta!=null && now!=null) {
+            var session=meta["session"];
+            if (session instanceof Number && session>0 && session<=now) {
+                pluggedAge=now-session;
+                plugged=pluggedAge<60 ? "<1m" : "~"+UiKit.duration(pluggedAge);
+            }
+            var gain=ChargeLogic.today(meta,now);
+            if (gain!=null) {
+                today=gain==0 ? "0pt" : gain<100 ? "<1pt" : "+"+(gain/100.0).format("%.0f")+"pt";
+            }
+        }
+        if (!UiKit.metricRow(dc,121,"Plugged",plugged) && pluggedAge!=null) {
+            var shortAge=pluggedAge>=86400 ? (pluggedAge/86400).toNumber()+"d" : UiKit.age(pluggedAge);
+            UiKit.metricRow(dc,121,"Plugged","~"+shortAge);
+        }
+        if (!UiKit.metricRow(dc,145,"Today",today) &&
+            !UiKit.metricRow(dc,145,"Today",today.substring(1,today.length()))) {
+            // The label already implies a gain, so preserve its units if the plus will not fit.
+            UiKit.line(dc,145,"Day "+today,UiKit.LABEL);
+        }
+    }
+    function overviewSource(dc,label) {
+        UiKit.inBox(dc,43,label,UiKit.LABEL,24,109,Graphics.TEXT_JUSTIFY_LEFT);
     }
     function chargingOverview(dc) {
-        dc.setColor(Graphics.COLOR_BLACK,Graphics.COLOR_TRANSPARENT);
         dc.drawLine(86,72,95,72); dc.drawLine(95,72,89,82);
         dc.drawLine(89,82,97,82); dc.drawLine(97,82,82,94);
         UiKit.line(dc,96,"Charging",UiKit.HERO);
-        if (meta["session"] instanceof Number && meta["session"]>0) {
-            var duration=UiKit.age(model["now"]-meta["session"]);
-            if (meta["sessionLevel"] instanceof Number && meta["sessionLevel"]>=0 && model["battery"]!=null) {
-                var gain=model["battery"]-meta["sessionLevel"]/100.0;
-                if (gain>0) { UiKit.line(dc,131,UiKit.value(gain,"%+.0f","pt")+"  "+duration,UiKit.VALUE); }
-                else { UiKit.line(dc,131,"Power "+duration,UiKit.VALUE); }
-            } else { UiKit.line(dc,131,"Power "+duration,UiKit.VALUE); }
-        } else { UiKit.line(dc,131,"Power on",UiKit.VALUE); }
+        UiKit.line(dc,131,chargingStatus(),UiKit.VALUE);
+    }
+    function chargingStatus() {
+        var session=meta["session"];
+        if (meta["connected"]!=1 || session<=0 || session>model["now"]) { return "Power on"; }
+        var duration=UiKit.age(model["now"]-session);
+        var initial=meta["sessionLevel"];
+        if (initial>=0 && model["battery"]!=null) {
+            var gain=model["battery"]-initial/100.0;
+            if (gain>0) { return UiKit.value(gain,"%+.0f","pt")+"  "+duration; }
+        }
+        return "Power "+duration;
     }
     function ensureGraph() {
         if (graph!=null) { return; }
@@ -162,8 +209,8 @@ class MainView extends WatchUi.View {
         var now=Time.now().value();
         var event=Config.read()["activity"] ? ActivityAnalyzer.latest(now) : null;
         markerTime=event==null ? null : event["at"];
-        if (meta==null) { meta=HistoryStore.quickMetadata(); }
-        if (meta["cycle"]>now-seconds && meta["cycle"]<=now) { seconds=now-meta["cycle"]; }
+        var cycle=HistoryStore.quickMetadata()["cycle"];
+        if (cycle>now-seconds && cycle<=now) { seconds=now-cycle; }
         graph=new GraphData(now,seconds>0 ? seconds : 1); cursor=95;
     }
     function history(dc,inspect) {
@@ -192,10 +239,12 @@ class MainView extends WatchUi.View {
             if (max<5) { max=5; }
             min=max-5;
         }
-        var top=UiKit.CONTENT_TOP; var bottom=UiKit.PLOT_BOTTOM;
+        var top=UiKit.PLOT_TOP; var bottom=UiKit.PLOT_BOTTOM;
         UiKit.small(dc,17,top-11,max.toString()); UiKit.small(dc,17,bottom-11,min.toString());
-        dc.drawLine(45,top,143,top);
-        dc.drawLine(45,top,45,bottom); dc.drawLine(45,bottom,143,bottom);
+        for (var tick=45;tick<143;tick+=6) {
+            dc.drawLine(tick,top,tick+1,top);
+            dc.drawLine(tick,bottom,tick+1,bottom);
+        }
         var prev=-1; var prevY=0;
         for (var j=0;j<96;j+=1) {
             if (!graph.populated(j)) { continue; }
@@ -205,9 +254,12 @@ class MainView extends WatchUi.View {
             var x=47+j;
             if (prev>=0 && IntervalPolicy.observed(graph.at(prev),graph.at(j)) &&
                 !graph.charging(j) && !graph.charging(prev) && !graph.hasBoundary(j) &&
-                !graph.hasBoundary(prev) && graph.level(j)-graph.level(prev)<=1.0) { dc.drawLine(47+prev,prevY,x,y); }
+                !graph.hasBoundary(prev) && graph.level(j)-graph.level(prev)<=1.0) {
+                dc.drawLine(47+prev,prevY,x,y);
+                dc.drawLine(47+prev,prevY+(prevY==bottom ? -1 : 1),x,y+(y==bottom ? -1 : 1));
+            }
             dc.drawLine(x,y1,x,y2);
-            if (y1==y2) { dc.drawLine(x,y,x+1,y); }
+            if (y1==y2) { dc.fillRectangle(x,y==bottom ? y-1 : y,2,2); }
             if (graph.charging(j)) { dc.drawLine(x,bottom-3,x,bottom); }
             prev=j; prevY=y;
         }
@@ -220,55 +272,52 @@ class MainView extends WatchUi.View {
             if (c!=null) {
                 var cx=47+(c).toNumber();
                 dc.drawLine(cx,top,cx,bottom);
-                UiKit.line(dc,116,UiKit.date(graph.at(c)),UiKit.LABEL);
-                UiKit.line(dc,141,graph.level(c).format("%.1f")+"%",UiKit.LABEL);
+                UiKit.line(dc,121,UiKit.date(graph.at(c)),UiKit.LABEL);
+                UiKit.line(dc,145,graph.level(c).format("%.1f")+"%",UiKit.LABEL);
             }
         } else {
             if (!graph.done || graph.memoryLimited) {
                 UiKit.line(dc,132,graph.done ? "Partial history" : "Reading",UiKit.LABEL);
             } else if (graph.count==1) {
-                UiKit.line(dc,116,UiKit.date(graph.firstTime),UiKit.LABEL);
-                UiKit.line(dc,140,UiKit.value(graph.firstLevel,"%.1f","%"),UiKit.LABEL);
+                UiKit.line(dc,121,UiKit.date(graph.firstTime),UiKit.LABEL);
+                UiKit.line(dc,145,UiKit.value(graph.firstLevel,"%.1f","%"),UiKit.LABEL);
             } else {
-                UiKit.row(dc,116,UiKit.endpoint(graph.firstTime,graph.fitted),UiKit.endpoint(graph.lastTime,graph.fitted));
+                UiKit.row(dc,121,UiKit.endpoint(graph.firstTime,graph.fitted),UiKit.endpoint(graph.lastTime,graph.fitted));
                 var net=graph.lastLevel-graph.firstLevel;
                 var caption="Net "+UiKit.value(net,"%+.1f","pt");
                 if (!UiKit.fits(dc,caption,UiKit.LABEL,92)) {
                     caption="Net "+UiKit.value(net,"%+.0f","pt");
                 }
-                UiKit.line(dc,141,caption,UiKit.LABEL);
+                UiKit.line(dc,145,caption,UiKit.LABEL);
             }
         }
     }
     function drain(dc) {
-        var relative=model["acceleration"];
-        var acceleration=relative==null || (relative>-0.5 && relative<0.5) ?
-            "24H" : UiKit.value(relative,"%+.0f","%");
-        UiKit.header(dc,"DRAIN",acceleration);
+        UiKit.header(dc,"DRAIN","24H");
         var covered=model["covered24"];
-        if (model["rate24"]==null) {
-            if (covered>0 && model["recentNet"]>=0.5) {
-                UiKit.line(dc,69,UiKit.value(model["recentNet"],"%.1f","pt"),UiKit.HERO);
-                UiKit.line(dc,102,"Partial drain",UiKit.LABEL);
-            } else {
-                UiKit.line(dc,72,"Collecting",UiKit.VALUE);
-                UiKit.line(dc,102,covered>=43200 ? "Need net loss" : "Need data",UiKit.LABEL);
-            }
-            if (covered>0) { UiKit.line(dc,133,UiKit.duration(covered)+" valid",UiKit.LABEL); }
+        var net=model["recentNet"];
+        var supported=model["rate24"]!=null || (covered>0 && net>=0.5);
+        if (!supported) {
+            UiKit.line(dc,69,"Collecting",UiKit.HERO);
+            UiKit.line(dc,100,covered>=43200 ? "Need net loss" : "Need data",UiKit.LABEL);
+            if (covered<=0) { return; }
+        } else {
+            UiKit.line(dc,63,UiKit.value(net,"%.1f","pt"),UiKit.HERO);
+            UiKit.line(dc,94,covered>=86400 ? "24h drain" : "Observed drain",UiKit.LABEL);
+        }
+        if (covered>=86400) {
+            if (model["acceleration"]!=null) {
+                UiKit.metricRow(dc,122,"Rate",UiKit.value(model["acceleration"],"%+.0f","%"));
+                UiKit.line(dc,147,"vs prior",UiKit.LABEL);
+            } else if (!supported) { UiKit.line(dc,125,"24h covered",UiKit.VALUE); }
             return;
         }
-        UiKit.line(dc,67,UiKit.value(model["recentNet"],"%.1f","pt"),UiKit.HERO);
-        UiKit.line(dc,99,UiKit.duration(covered)+" valid",UiKit.LABEL);
-        bins(dc,129,27);
-    }
-    function bins(dc,y,height) {
-        var b=model["bins"]; var max=0.0;
-        for (var i=0;i<6;i+=1) { if (b[i]!=null && b[i]>max) { max=b[i]; } }
-        for (var j=0;j<6;j+=1) {
-            var x=32+j*19;
-            if (b[j]==null || max<=0) { dc.drawLine(x,y+height-2,x+12,y+height-2); }
-            else { var h=(b[j]*height/max).toNumber(); if (h<1) { h=1; } dc.fillRectangle(x,y+height-h,12,h); }
-        }
+        UiKit.line(dc,supported ? 117 : 123,UiKit.duration(covered)+" / 24h",UiKit.VALUE);
+        var y=supported ? 142 : 149;
+        dc.drawRectangle(33,y,110,6);
+        var filled=UiKit.coveragePixels(covered,108);
+        if (filled>0) { dc.fillRectangle(34,y+1,filled,4); }
+        if (supported) { UiKit.line(dc,147,"Partial data",UiKit.LABEL); }
     }
     function forecast(dc) {
         var confidence=model["confidence"];
@@ -284,21 +333,20 @@ class MainView extends WatchUi.View {
             range=UiKit.estimate(model["etaDays"],confidence);
         }
         UiKit.line(dc,63,range,UiKit.HERO);
-        UiKit.row(dc,108,"To "+model["target"]+"%",UiKit.estimate(model["thresholdDays"],confidence));
+        UiKit.line(dc,94,shortConfidence.equals("LOW") ? "Low confidence" : "Remaining",UiKit.LABEL);
+        UiKit.metricRow(dc,118,"To "+model["target"]+"%",UiKit.estimate(model["thresholdDays"],confidence));
         if (model["nativeEtaDays"]!=null) {
-            UiKit.inBox(dc,134,"Garmin",UiKit.LABEL,30,97,Graphics.TEXT_JUSTIFY_LEFT);
-            UiKit.inBox(dc,134,model["nativeEtaDays"].format("%.0f")+"d",
-                UiKit.LABEL,100,146,Graphics.TEXT_JUSTIFY_RIGHT);
+            UiKit.metricRow(dc,144,"Garmin",model["nativeEtaDays"].format("%.0f")+"d");
         }
     }
     function drainDetail(dc) {
-        UiKit.header(dc,"DAY/NITE","24H");
+        UiKit.header(dc,"BY TIME","24H");
         var day=model["dayRate"]; var night=model["nightRate"];
-        rateRow(dc,UiKit.CONTENT_TOP,"DAY",day);
-        rateRow(dc,108,"NIGHT",night);
-        var text=day==null || night==null ? "Limited" :
-            UiKit.value(100.0*(night-day)/day,"%+.0f","% night");
-        UiKit.line(dc,137,text,UiKit.LABEL);
+        rateRow(dc,UiKit.CONTENT_TOP,"Day",day);
+        rateRow(dc,108,"Night",night);
+        var text=day==null || night==null ? "Limited data" :
+            "Night "+UiKit.value(100.0*(night-day)/day,"%+.0f","%");
+        UiKit.line(dc,136,text,UiKit.LABEL);
     }
     function rateRow(dc,y,label,rate) {
         UiKit.inBox(dc,y,label,UiKit.LABEL,20,74,Graphics.TEXT_JUSTIFY_LEFT);
@@ -375,7 +423,7 @@ class MainView extends WatchUi.View {
         UiKit.header(dc,screen.equals("about") ? "ABOUT" : "SETTINGS",null);
         if (screen.equals("about")) {
             UiKit.line(dc,74,"BatteryLab",UiKit.HERO);
-            UiKit.line(dc,108,"Phase 10",UiKit.VALUE);
+            UiKit.line(dc,108,"v0.1",UiKit.VALUE);
             UiKit.line(dc,143,"OFFLINE  INSTINCT 2",UiKit.LABEL); return;
         }
         if (screen.equals("confirm")) {
@@ -417,7 +465,7 @@ class MainView extends WatchUi.View {
         // A pending slice belongs to the page that scheduled it. Drop the
         // callback before changing pages; the new page starts its own work.
         stopTimer();
-        meta=null; retryAllowed=true;
+        model=null; meta=null; retryAllowed=true;
         if (k==WatchUi.KEY_MENU) { screen="settings"; WatchUi.requestUpdate(); return true; }
         if (k==WatchUi.KEY_ESC) {
             if (screen.equals("main")) { return false; }

@@ -169,10 +169,10 @@ function chargeCycleIntegration(logger as Test.Logger) as Boolean {
 function foregroundInboxMerge(logger as Test.Logger) as Boolean {
     HistoryStore.clear();
     Storage.deleteValue(HistoryStore.META);
+    // The reader checks both UTC days even when these samples occupy one slot.
+    ForegroundInbox.clear();
     var now = Time.now().value();
     var t = now-600;
-    Storage.deleteValue(ForegroundInbox.key(HistoryStore.slot(t)));
-    Storage.deleteValue(ForegroundInbox.key(HistoryStore.slot(now)));
     Test.assert(ForegroundInbox.append(t,7000,false));
     Test.assert(!ForegroundInbox.append(t+30,7000,false));
     Test.assert(ForegroundInbox.append(t+300,6900,false));
@@ -182,7 +182,6 @@ function foregroundInboxMerge(logger as Test.Logger) as Boolean {
     Test.assertEqual(ForegroundInbox.pending(HistoryStore.metadata()["lastInbox"],now),0);
     HistoryStore.clear();
     Storage.deleteValue(HistoryStore.META);
-    Storage.deleteValue(ForegroundInbox.key(HistoryStore.slot(t)));
-    Storage.deleteValue(ForegroundInbox.key(HistoryStore.slot(now)));
+    ForegroundInbox.clear();
     return true;
 }

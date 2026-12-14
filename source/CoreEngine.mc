@@ -36,7 +36,6 @@ module CoreEngine {
         m["track"] = resetAt; m["cycle"] = resetAt;
         m["start"] = request["level"];
         m["lastInbox"] = resetAt;
-        m["connected"] = 0; m["sessionLevel"] = -1;
         m["probable"] = 0;
         Storage.setValue(HistoryStore.META,m);
         Storage.deleteValue("reset1");
@@ -46,6 +45,9 @@ module CoreEngine {
     function process(now, level, connected, source) {
         if (!SampleCodec.valid(now, level, 0)) { return false; }
         var m = HistoryStore.metadata();
+        var wasConnected=m["connected"]==1;
+        // Never let a duplicate or a slightly late observation create a new power edge.
+        if (m["last"]>0 && now<=m["last"] && now>=m["last"]-300) { return false; }
         var flags = (connected ? 1 : 0) | ((source == 1 || source == 4) ? 2 : 0);
         if (m["last"] > 0 && now - m["last"] > HistoryStore.RETAIN + 86400) {
             HistoryStore.clear();
@@ -95,6 +97,7 @@ module CoreEngine {
             m["bg"] = m["bg"] + 1;
             m["bgLast"] = now;
         }
+        ChargeLogic.record(m,now,level,connected,wasConnected);
         return HistoryStore.append(now, level, flags, m);
     }
     (:testSupport)

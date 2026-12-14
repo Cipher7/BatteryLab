@@ -109,9 +109,9 @@ function plotAndTypographyFixture(logger as Test.Logger) as Boolean {
     var h=dc.getFontHeight(Graphics.FONT_NUMBER_MEDIUM);
     logger.debug("Runtime numeric height="+h+" old hero="+dc.getFontHeight(UiKit.HERO));
     Test.assert(h>dc.getFontHeight(UiKit.HERO) && h<=53);
-    Test.assertEqual(UiKit.plotY(100,85,100),UiKit.CONTENT_TOP);
+    Test.assertEqual(UiKit.plotY(100,85,100),UiKit.PLOT_TOP);
     Test.assertEqual(UiKit.plotY(85,85,100),UiKit.PLOT_BOTTOM);
-    Test.assertEqual(UiKit.plotY(92.5,85,100),93);
+    Test.assertEqual(UiKit.plotY(92.5,85,100),91);
     Test.assert(dc.getTextWidthInPixels("0.15%/h",UiKit.LABEL)<=69);
     UiKit.clear(dc);
     var v=new MainView();

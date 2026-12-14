@@ -1,40 +1,14 @@
 # Changelog
 
-## Phase 10 candidate
+## v0.1
 
-- Distinguished history span, observed interval coverage and valid discharge. Added partial Drain results, minute-aware durations and a lightweight Data page.
-- Corrected the Day/Night window and units. Removed the unlabelled histogram bucket index.
-- Moved the plot and inspection cursor clear of the bezel, aligned the axes to the sample transform, and enlarged the Overview runtime digits.
-- Preserved Phase 9 forecast weights, storage and sampling behavior. Signed the Instinct 2 candidate for physical follow-up.
+First production build of BatteryLab, an offline battery tracking widget for Garmin Instinct 2 Solar.
 
-## Phase 9 candidate
-
-- Added disjoint adaptive forecast windows, consistent current-cycle cache checks, fitted short-history plots and rounded forecast detail.
-
-## Phase 8 candidate
-
-- Stabilized constrained storage reads and replaced plotting arrays with a bounded packed buffer.
-
-## 0.6 RC — 2026-12-13
-
-- Rebuilt Learning, Normal, and Charging as exclusive layouts; removed the normal-mode bar and rows from Learning.
-- Added native-font measurement and semioctagonal safe bands for headers, graph, details and settings.
-- Redesigned History, Drain, Forecast, details and the two-row glance for clearer hierarchy.
-- Added simulator font-height and state-selection regression checks. Physical visual acceptance remains pending.
-
-## 0.5 RC — 2026-12-13
-
-- Addressed the physical Instinct 2 Solar out-of-memory startup path with an immediate summary-first Overview and page-specific history and analytics loading.
-- Reduced analytics heap use, released inactive page data, improved circular-display safe areas, and replaced unexplained glance placeholders.
-- Added signed diagnostic checkpoints, debug metadata, and targeted fresh-install and maximum-history simulator fixtures.
-- Physical confirmation of stability, memory headroom, layout, and battery overhead remains pending.
-
-## 0.4.0 RC — 2026-12-13
-
-- Added four native Instinct 2 pages, detail views, glance, on-watch settings, and charging and learning presentations.
-- Added bounded history analytics, runtime estimates, confidence labels, activity completion markers, and contextual insights.
-- Added offline background sampling, bounded versioned storage, recharge handling, and a foreground observation inbox.
-- Hardened manual reset through a background request and limited inbox merging to eight observations per callback.
-- Added signed device and IQ package build scripts, synthetic SDK tests, and public technical documentation.
-
-This candidate is not hardware validated. Device layout, callback reliability, watch memory and storage use, and battery overhead require physical testing before public release.
+- **Battery and glance.** See the live battery percentage and estimated runtime at a glance. The full widget distinguishes Learning, a personalized estimate, and Charging. Battery and Forecast use native typography with the estimate and its units on one line. The widget, details, and settings use a dark theme.
+- **History.** Explore up to 15 days of stored observations, or the current cycle if it is shorter. The chart adapts its scale to the readings, leaves unsupported gaps blank, and marks charging and activity completions. The inspector lets you move between recorded readings and switch between 24-hour, 3-day, 7-day, and 15-day views.
+- **Drain and BY TIME.** See observed battery loss and how much of the rolling 24-hour window supports it. Partial coverage has its own indicator, and complete coverage can show a comparison against the prior drain rate. The BY TIME detail shows separate Day and Night rates and opens Activity for the latest recorded completion and nearby battery change when available.
+- **Forecast and insights.** Get an adaptive remaining-runtime estimate or range when the observations support one. Forecast shows the time to your charge target, labels low confidence, and lists Garmin’s estimate separately when available. Details include an estimated charge date and full-charge runtime where supported. Insights surface supported changes in drain and charging.
+- **Charging.** Plugged shows the approximate age of the last observed connection. Today shows supported external charging gains in percentage points for the current local day. A qualifying recharge starts a fresh discharge cycle while keeping the plug-in age and supported daily gain. Smaller top-ups preserve the current cycle.
+- **Sampling and settings.** Choose 20-minute balanced sampling, 60-minute saver sampling, or a confirmed 5-minute diagnostic mode that expires after two hours. Set night hours, the charge target, the gain needed to start a fresh cycle, and whether to record activity markers. MENU → Data shows saved observation status and the cycle age when known. Erasing history requires confirmation.
+- **Storage and responsiveness.** Battery and glance open from live readings and a small cached summary. History loads only when needed and uses bounded storage, with support for older stored readings.
+- **Privacy.** Observations stay on the watch. BatteryLab uses existing system statistics without network access, telemetry, or additional sensor activation.
