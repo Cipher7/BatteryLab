@@ -10,6 +10,16 @@ BatteryLab v0.1 is a free, offline widget targeting the Garmin `instinct2` profi
 
 To regenerate the Store archive, run `sh scripts/package.sh` from the repository root with the SDK and the existing external signing key configured. Keep the application UUID and signing key for future updates. See [Garmin’s developer key guidance](https://developer.garmin.com/connect-iq/connect-iq-basics/getting-started/).
 
+## Instinct 2 simulator screenshots
+
+Run `sh scripts/showcase.sh normal` from the repository root to open an interactive BatteryLab with four days of synthetic observations. Pass `charging`, `insight`, or `learning` to switch scenarios. The script uses the active Connect IQ SDK and the existing signing key configuration. It starts a new simulator session for each launch.
+
+Run `sh scripts/showcase.sh capture` on macOS to save native 176 × 176 PNGs and return to the interactive Battery overview. The capture command uses **File → Save Screen Capture**. macOS may ask for permission to control System Events and the simulator. To capture manually, use the simulated **MENU** and **ABC** buttons to move between pages, **GPS** to open a detail, and **SET** to return. On Battery, **GPS** opens Insight. On Drain, it opens **BY TIME**.
+
+The exported images go in `images/` with originals in `.private/store-assets/screenshots/`. Pass a scene after `capture` to export only that scene, for example `sh scripts/showcase.sh capture charging`. The overview’s synthetic top-up excludes its charging interval from the Drain coverage calculation. The complete 24-hour Drain screenshot uses a separate fixture with its top-up outside that window. The simulator's native Instinct 2 glance host masks part of the selected glance, so its captured frame needs review before listing use.
+
+The showcase runs the production view, history and analytics code against synthetic observations under a separate simulator app ID. The foreground showcase uses the simulator's watch-app host to accommodate the fixture writer. The glance uses the widget host. Showcase builds are excluded from the Store package. Upload only `build/BatteryLab.iq`.
+
 ## Checklist before upload
 
 1. Follow the [watch acceptance checklist](TESTING.md#watch-acceptance) using the exact v0.1 sideload build. Keep app storage intact when replacing a previous sideload. Record the watch model, firmware, and build checksum.
